@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>知识星球 365 Pro - 最终版</title>
+    <style>
+        /* --- 基础样式 --- */
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background-color: #000000; /* OLED 纯黑 */
+            font-family: "Microsoft YaHei", sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            color: white;
+        }
+
+        /* 背景星空 Canvas */
+        #star-canvas {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 0;
+        }
+
+        /* UI 容器 */
+        #ui-container {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            z-index: 10;
+        }
+
+        /* 顶部导航栏 */
+        #header-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 20px;
+            background: linear-gradient(to bottom, rgba(0,0,0,1), rgba(0,0,0,0));
+            pointer-events: auto;
+            height: 60px;
+        }
+
+        /* 圆形图标按钮 (返回/刷新/设置) */
+        .nav-btn {
+            width: 40px; height: 40px;
+            border-radius: 50%;
+            background: rgba(30, 40, 60, 0.6);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            color: #00ffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            cursor: pointer;
+            backdrop-filter: blur(5px);
+            transition: all 0.2s;
+            margin-left: 8px;
+        }
+        .nav-btn:active { transform: scale(0.9); background: #00ffff; color: black; }
+        
+        /* 胶囊形文字按钮 (间距调节) */
+        .capsule-btn {
+            padding: 0 15px;
+            height: 40px;
+            border-radius: 20px;
+            background: rgba(30, 40, 60, 0.6);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            color: #00ffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            backdrop-filter: blur(5px);
+            transition: all 0.2s;
+            margin-left: 8px;
+            white-space: nowrap;
+            user-select: none;
+        }
+        .capsule-btn:active { transform: scale(0.95); background: rgba(40, 60, 90, 0.8); }
+        .capsule-btn span { color: #fff; margin-left: 5px; }
+
+        .header-right { display: flex; align-items: center; }
+
+        #title-area {
+            text-align: center;
+            flex-grow: 1;
+            padding: 0 10px;
+        }
+        #main-title { font-size: 18px; font-weight: bold; letter-spacing: 1px; color: #fff; }
+        #sub-title { font-size: 12px; color: #88aacc; margin-top: 2px; }
+
+        /* 进度条覆盖层 */
+        #loading-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+        #loading-overlay.active { opacity: 1; pointer-events: auto; }
+        
+        .loader-text { font-size: 16px; color: #00ffff; margin-bottom: 15px; letter-spacing: 1px; }
+        .progress-container {
+            width: 200px; height: 4px; background: #333; border-radius: 2px; overflow: hidden;
+        }
+        .progress-bar {
+            width: 0%; height: 100%; background: #00ffff; transition: width 0.1s;
+            box-shadow: 0 0 10px #00ffff;
+        }
+        .loading-tips { margin-top: 10px; font-size: 12px; color: #666; }
+        .error-msg { color: #ff4444; font-size: 14px; margin-top: 15px; text-align: center; max-width: 80%; display: none; }
+
+        /* 大师解答弹窗 */
+        #answer-modal {
+            position: absolute;
+            bottom: 0; left: 0; width: 100%;
+            max-height: 80vh;
+            background: rgba(10, 20, 35, 0.98);
+            border-top: 1px solid rgba(0, 255, 255, 0.3);
+            border-radius: 20px 20px 0 0;
+            padding: 25px;
+            box-sizing: border-box;
+            transform: translateY(100%);
+            transition: transform 0.3s cubic-bezier(0.19, 1, 0.22, 1);
+            pointer-events: auto;
+            z-index: 60;
+            display: flex;
+            flex-direction: column;
+        }
+        #answer-modal.show { transform: translateY(0); }
+
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .modal-topic { font-size: 18px; font-weight: bold; color: #00ffff; width: 90%; }
+        .modal-close { font-size: 24px; color: #666; cursor: pointer; padding: 5px; }
+        
+        .modal-content {
+            font-size: 16px;
+            line-height: 1.7;
+            color: #ddeeff;
+            overflow-y: auto;
+            margin-bottom: 10px;
+            min-height: 150px;
+            white-space: pre-wrap;
+            text-align: justify;
+        }
+        .cursor::after { content: '|'; animation: blink 1s infinite; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+        /* 设置面板 */
+        #settings-modal {
+            position: absolute;
+            top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.9);
+            width: 85%; max-width: 320px;
+            background: rgba(15, 25, 40, 0.95);
+            border: 1px solid #3388aa;
+            border-radius: 15px;
+            padding: 20px;
+            z-index: 70;
+            pointer-events: auto;
+            opacity: 0; visibility: hidden;
+            transition: all 0.2s;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+        }
+        #settings-modal.show { opacity: 1; visibility: visible; transform: translate(-50%, -50%) scale(1); }
+        
+        .settings-title { color: #fff; font-size: 16px; margin-bottom: 15px; text-align: center; }
+        .input-group { margin-bottom: 15px; }
+        .input-label { font-size: 12px; color: #88aacc; margin-bottom: 5px; display: block; }
+        .api-input { 
+            width: 100%; background: #050a10; border: 1px solid #334455; 
+            color: #fff; padding: 10px; border-radius: 5px; box-sizing: border-box;
+            font-family: monospace; font-size: 12px;
+        }
+        .btn-group { display: flex; gap: 10px; }
+        .action-btn {
+            flex: 1; padding: 10px; border-radius: 5px; border: none;
+            cursor: pointer; font-weight: bold; font-size: 13px;
+        }
+        .btn-save { background: #00ffff; color: #000; }
+        .btn-cancel { background: #334455; color: #ccc; }
+
+        /* 遮罩 */
+        #backdrop {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6); z-index: 55;
+            opacity: 0; pointer-events: none; transition: opacity 0.3s;
+        }
+        #backdrop.show { opacity: 1; pointer-events: auto; }
+
+    </style>
+</head>
+<body>
+
+    <!-- 星空背景 -->
+    <canvas id="star-canvas"></canvas>
+
+    <div id="ui-container">
+        <div id="header-bar">
+            <div class="nav-btn" id="back-btn" onclick="goBack()" style="visibility: hidden;">←</div>
+            <div id="title-area">
+                <div id="main-title">知识星球 365</div>
+                <div id="sub-title">探索 365 个未知领域</div>
+            </div>
+            <div class="header-right">
+                <!-- 间距调节按钮 -->
+                <div class="capsule-btn" id="density-btn" onclick="cycleDensity()">
+                    间距: <span id="density-text">正常</span>
+                </div>
+                <div class="nav-btn" id="setting-btn" onclick="openSettings()">⚙️</div>
+                <div class="nav-btn" id="refresh-btn" onclick="refreshTopics()" style="visibility: hidden;">↻</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 加载/生成界面 -->
+    <div id="loading-overlay">
+        <div class="loader-text" id="loading-text">正在连接 Gemini...</div>
+        <div class="progress-container">
+            <div class="progress-bar" id="progress-bar"></div>
+        </div>
+        <div class="loading-tips" id="loading-tips">正在等待数据返回...</div>
+        <div class="error-msg" id="error-msg"></div>
+        <button id="retry-btn" class="action-btn btn-save" style="margin-top:20px; width:120px; display:none;" onclick="closeLoading()">返回</button>
+    </div>
+
+    <!-- 遮罩层 -->
+    <div id="backdrop" onclick="closeAllModals()"></div>
+
+    <!-- 大师解答面板 -->
+    <div id="answer-modal">
+        <div class="modal-header">
+            <div class="modal-topic" id="modal-topic-title">话题标题</div>
+            <div class="modal-close" onclick="closeAllModals()">×</div>
+        </div>
+        <div class="modal-content" id="modal-content"></div>
+    </div>
+
+    <!-- 设置面板 -->
+    <div id="settings-modal">
+        <div class="settings-title">系统配置</div>
+        
+        <div class="input-group">
+            <label class="input-label">Gemini API Key</label>
+            <input type="password" class="api-input" id="api-key-input" placeholder="粘贴您的 Key...">
+        </div>
+
+        <div class="input-group">
+            <label class="input-label">模型名称 (Model Name)</label>
+            <input type="text" class="api-input" id="model-name-input" placeholder="例如: gemini-1.5-flash">
+            <div style="font-size:10px; color:#666; margin-top:3px;">默认: gemini-2.5-flash-lite</div>
+        </div>
+
+        <div class="input-group">
+            <label class="input-label">接口地址 (Base URL)</label>
+            <input type="text" class="api-input" id="base-url-input" placeholder="https://generativelanguage.googleapis.com">
+            <div style="font-size:10px; color:#666; margin-top:3px;">国内用户可能需要填反代地址</div>
+        </div>
+
+        <div class="btn-group">
+            <button class="action-btn btn-cancel" onclick="closeAllModals()">取消</button>
+            <button class="action-btn btn-save" onclick="saveSettings()">保存配置</button>
+        </div>
+    </div>
+
+    <!-- 3D 引擎 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // =========================================================================
+        // 【 步骤 1: 粘贴 365 个领域数据 】
+        // =========================================================================
+        
+        const DOMAINS_DATA = [
+"量子纠缠", "熵增定律", "费米悖论", "广义相对论", "狭义相对论", "波粒二象性", "薛定谔的猫", "海森堡测不准原理", "多重宇宙论", "超弦理论",
+"暗物质", "暗能量", "黑洞信息悖论", "引力波", "卡尔达肖夫指数", "戴森球", "冯·诺依曼探测器", "图灵测试", "奇点理论", "脑机接口",
+"CRISPR基因编辑", "表观遗传学", "端粒效应", "线粒体夏娃", "镜像神经元", "神经可塑性", "连接组学", "肠道菌群", "生物节律", "合成生物学",
+"仿生学", "纳米技术", "石墨烯", "超导体", "量子计算", "边缘计算", "区块链", "零知识证明", "生成式AI", "元宇宙",
+"增强现实AR", "3D打印", "自动驾驶", "物联网IoT", "智慧城市", "数字孪生", "云计算", "大数据", "同态加密", "深度学习",
+"博弈论", "纳什均衡", "囚徒困境", "帕累托最优", "公地悲剧", "零和博弈", "机制设计", "贝叶斯定理", "蒙特卡洛模拟", "混沌理论",
+"蝴蝶效应", "分形几何", "斐波那契数列", "黄金分割", "黎曼猜想", "哥德尔不完备定理", "费马大定理", "庞加莱猜想", "四色定理", "拓扑学",
+"莫比乌斯带", "克莱因瓶", "非欧几里得几何", "图论", "香农信息论", "信息熵", "麦克斯韦妖", "拉普拉斯妖", "芝诺悖论", "忒修斯之船",
+"缸中之脑", "电车难题", "无知之幕", "洞穴寓言", "理型论", "身心二元论", "功利主义", "康德义务论", "虚无主义", "存在主义",
+"斯多葛学派", "伊壁鸠鲁主义", "犬儒学派", "怀疑论", "唯我论", "泛灵论", "不可知论", "实证主义", "实用主义", "结构主义",
+"解构主义", "后现代主义", "现象学", "符号学", "诠释学", "精神分析", "潜意识", "荣格原型", "集体潜意识", "共时性",
+"认知偏差", "达克效应", "墨菲定律", "幸存者偏差", "确认偏误", "锚定效应", "破窗效应", "旁观者效应", "斯德哥尔摩综合征", "安慰剂效应",
+"皮格马利翁效应", "路西法效应", "心流体验", "马斯洛需求层次", "依恋理论", "行为主义", "格式塔心理学", "进化心理学", "社会心理学", "积极心理学",
+"苏美尔文明", "古巴比伦", "汉谟拉比法典", "古埃及文明", "罗塞塔石碑", "亚特兰蒂斯", "迈锡尼文明", "特洛伊战争", "雅典民主", "斯巴达",
+"亚历山大帝国", "罗马共和国", "罗马法", "拜占庭帝国", "维京时代", "十字军东征", "黑死病", "汉萨同盟", "文艺复兴", "美第奇家族",
+"大航海时代", "哥伦布大交换", "宗教改革", "启蒙运动", "法国大革命", "工业革命", "维多利亚时代", "明治维新", "美国内战", "普法战争",
+"大萧条", "诺曼底登陆", "冷战", "古巴导弹危机", "太空竞赛", "柏林墙", "苏联解体", "丝绸之路", "玛雅文明", "阿兹特克",
+"印加帝国", "复活节岛", "吴哥窟", "敦煌莫高窟", "甲骨文", "山海经", "诸子百家", "魏晋风度", "唐诗宋词", "成吉思汗",
+"郑和下西洋", "包豪斯设计", "新艺术运动", "装饰艺术ArtDeco", "极简主义", "野兽派", "立体主义", "超现实主义", "达达主义", "波普艺术",
+"印象派", "后印象派", "表现主义", "抽象表现主义", "浮世绘", "哥特式建筑", "巴洛克风格", "洛可可风格", "新古典主义", "粗野主义建筑",
+"蒸汽朋克", "赛博朋克", "废土美学", "像素艺术", "故障艺术", "孟菲斯设计", "斯堪的纳维亚设计", "中世纪现代风", "工业风", "侘寂",
+"物哀", "留白", "蒙太奇", "长镜头", "新浪潮电影", "黑色电影", "意大利新现实主义", "库布里克美学", "韦斯安德森美学", "吉卜力工作室",
+"十二音列", "极简音乐", "具体音乐", "爵士乐", "蓝调", "摇滚史", "电子音乐", "环境音乐", "后摇", "合成器波",
+"意识流文学", "魔幻现实主义", "垮掉的一代", "迷惘的一代", "反乌托邦", "科幻黄金时代", "克苏鲁神话", "中土世界", "冰与火之歌", "银河帝国",
+"三体", "十四行诗", "俳句", "史诗", "希腊悲剧", "荒诞派戏剧", "修辞学", "萨丕尔-沃夫假说", "比较语言学", "世界语",
+"看不见的手", "机会成本", "沉没成本", "边际效用", "恩格尔系数", "基尼系数", "凯恩斯主义", "奥地利学派", "货币主义", "行为经济学",
+"庞氏骗局", "郁金香狂热", "南海泡沫", "长尾理论", "蓝海战略", "颠覆性创新", "网络效应", "梅特卡夫定律", "摩尔定律", "安迪-比尔定律",
+"软实力", "地缘政治", "麦金德心脏地带", "文明冲突论", "历史终结论", "修昔底德陷阱", "黑天鹅事件", "灰犀牛事件", "马太效应", "社会异化",
+"消费主义", "景观社会", "拟像与仿真", "刻板印象", "玻璃天花板", "士绅化", "第三空间", "全球化", "去全球化", "后殖民主义",
+"女权主义", "酷儿理论", "东方主义", "想象的共同体", "公共领域", "公民不服从", "社会契约", "权利法案", "知识产权", "开源运动",
+"板块构造", "大陆漂移", "寒武纪大爆发", "二叠纪大灭绝", "白垩纪大灭绝", "冰河时期", "人类世", "盖亚假说", "生物圈2号", "深海热液喷口",
+"珊瑚白化", "极光", "厄尔尼诺现象", "季风系统", "温盐环流", "丹霞地貌", "喀斯特地貌", "雅丹地貌", "死海", "亚马逊雨林",
+"撒哈拉之眼", "大堡礁", "马里亚纳海沟", "珠穆朗玛峰", "南极冰盖", "永冻土", "趋同进化", "共生关系", "拟态", "动物迁徙",
+"蜂群思维", "菌丝网络", "粘菌智能", "水熊虫", "灯塔水母", "腔棘鱼", "始祖鸟", "渡渡鸟", "袋狼", "猛犸象",
+"分子料理", "慢食运动", "精酿啤酒", "单一麦芽威士忌", "第三波咖啡", "茶道", "香道", "日式插花", "金缮工艺", "扎染技术",
+"苏绣", "陶艺", "折纸几何", "乐高积木", "模型制作", "桌面角色扮演游戏", "电子竞技", "游戏速通", "复古游戏", "跑酷",
+"徒手攀岩", "冲浪", "单板滑雪", "水肺潜水", "高空跳伞", "翼装飞行", "城市探险", "天文观星", "野外露营", "生存狂",
+"极简生活", "断舍离", "数字游民", "斜杠青年", "FIRE运动", "永续农业", "零废弃生活", "胶片摄影", "暗房冲洗", "蓝晒法",
+"字体设计", "排版学", "色彩心理学", "人体工学", "交互设计", "用户体验UX", "服务设计", "社会设计", "推测设计", "批判性设计",
+"炼金术", "西洋占星术", "塔罗牌", "易经", "风水", "神秘学", "共济会", "光照派", "51区", "罗斯威尔事件",
+"麦田怪圈", "百慕大三角", "尼斯湖水怪", "野人传说", "大脚怪", "天蛾人", "卓柏卡布拉", "通灵", "濒死体验", "曼德拉效应",
+"既视感", "清醒梦", "体外体验", "全息宇宙论", "模拟理论"
+];
+
+        // =========================================================================
+        // 【 系统逻辑 】
+        // =========================================================================
+        
+        // 默认配置
+        const DEFAULT_CONFIG = {
+            radius: 420,
+            coreSize: 280,
+            topicsPerDomain: 100,
+            modelName: "gemini-2.5-flash-lite", 
+            baseUrl: "https://generativelanguage.googleapis.com",
+            colors: { blue: 0x44aaff, green: 0x00ff88, line: 0x3388aa }
+        };
+
+        // 密度配置：松、正常、紧
+        const DENSITY_LEVELS = [
+            { name: "松", scale: 1.6 },
+            { name: "正常", scale: 1.0 },
+            { name: "紧", scale: 0.65 } 
+        ];
+
+        const STATE = {
+            mode: 'DOMAINS',
+            currentDomain: null,
+            readTopics: new Set(),
+            cameraDist: 800,
+            apiKey: "",
+            modelName: DEFAULT_CONFIG.modelName,
+            baseUrl: DEFAULT_CONFIG.baseUrl,
+            densityIdx: 1, // 默认正常
+            currentData: [] // 当前正在展示的数据集，用于切换密度时重绘
+        };
+
+        const FALLBACK_DOMAINS = ["哲学", "艺术", "科技", "历史", "自然", "社会", "心理", "经济"];
+
+        let scene, camera, renderer, controls;
+        let raycaster, mouse;
+        let sprites = [];
+        let connectionLines = null;
+        let coreMesh, corePulseScale = 1.0;
+        const projectiles = []; 
+
+        function init() {
+            loadSettings();
+            initStarrySky();
+
+            const container = document.body;
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x000000, 0.0015);
+
+            camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 1, 3000);
+            camera.position.z = STATE.cameraDist;
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.domElement.style.position = 'absolute';
+            renderer.domElement.style.top = '0';
+            renderer.domElement.style.zIndex = '1';
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.autoRotate = true;
+            controls.autoRotateSpeed = 0.5;
+            controls.enableZoom = true;
+            controls.minDistance = 50;
+            controls.maxDistance = 1500;
+
+            createDimCore(); 
+            generateDomains();
+
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+            
+            window.addEventListener('resize', onWindowResize, false);
+            setupInteractions(renderer.domElement);
+
+            animate();
+        }
+
+        // --- 密度调节逻辑 ---
+        function cycleDensity() {
+            STATE.densityIdx = (STATE.densityIdx + 1) % 3;
+            updateDensityUI();
+            // 立即重绘
+            if (STATE.currentData.length > 0) {
+                clearEarth();
+                buildEarth(STATE.currentData);
+            }
+        }
+
+        function updateDensityUI() {
+            const label = DENSITY_LEVELS[STATE.densityIdx].name;
+            document.getElementById('density-text').innerText = label;
+        }
+
+        // --- 场景 1: 领域球 (DOMAINS) ---
+        function generateDomains() {
+            STATE.mode = 'DOMAINS';
+            STATE.densityIdx = 1; // 默认正常
+            updateUIHeader();
+            updateDensityUI();
+            clearEarth();
+
+            let sourceList = DOMAINS_DATA.length > 10 ? DOMAINS_DATA : [];
+            if (sourceList.length < 365) {
+                const remaining = 365 - sourceList.length;
+                for(let i=0; i<remaining; i++) {
+                    const base = FALLBACK_DOMAINS[i % FALLBACK_DOMAINS.length];
+                    sourceList.push(`${base} #${i+1}`);
+                }
+            }
+            sourceList = sourceList.slice(0, 365);
+
+            const data = sourceList.map((name, i) => ({
+                id: `domain_${i}`,
+                text: name,
+                sub: `No.${i+1}`,
+                type: 'domain'
+            }));
+            
+            STATE.currentData = data; // 保存当前数据
+            buildEarth(data); 
+        }
+
+        // --- 场景 2: 话题球 (TOPICS) ---
+        async function jumpToDomain(domainName) {
+            STATE.currentDomain = domainName;
+            const cacheKey = `kp365_cache_domain_${domainName}`;
+            const cachedData = localStorage.getItem(cacheKey);
+            
+            if (cachedData) {
+                console.log("命中本地缓存");
+                const topicsData = JSON.parse(cachedData);
+                renderTopicScene(topicsData);
+            } else {
+                await generateAndRenderTopics(domainName, cacheKey);
+            }
+        }
+
+        async function generateAndRenderTopics(domainName, cacheKey) {
+            const overlay = document.getElementById('loading-overlay');
+            const pBar = document.getElementById('progress-bar');
+            const pText = document.getElementById('loading-tips');
+            const loadText = document.getElementById('loading-text');
+            const errorMsg = document.getElementById('error-msg');
+            const retryBtn = document.getElementById('retry-btn');
+            
+            overlay.classList.add('active');
+            errorMsg.style.display = 'none';
+            retryBtn.style.display = 'none';
+            pBar.style.width = '10%';
+            
+            let topicsData = [];
+
+            try {
+                if (STATE.apiKey) {
+                    loadText.innerText = `正在调用 ${STATE.modelName}...`;
+                    pText.innerText = "AI 正在构建知识图谱，请稍候...";
+                    
+                    const prompt = `请生成关于"${domainName}"这个领域的 100 个核心知识点。
+                    【重要】请务必直接返回一个纯 JSON 字符串数组。
+                    数组格式：
+                    [{"text":"量子纠缠", "sub":"鬼魅般的超距作用"}, {"text":"波粒二象性", "sub":"光的本质"}]
+                    数量必须正好是 100 个。`;
+
+                    let progress = 10;
+                    const timer = setInterval(() => {
+                        if(progress < 90) {
+                            progress += Math.random() * 3;
+                            pBar.style.width = progress + '%';
+                        }
+                    }, 200);
+
+                    const result = await callGeminiAPI(prompt);
+                    clearInterval(timer);
+                    pBar.style.width = '100%';
+                    
+                    const cleanJson = result.replace(/```json|```/g, '').trim();
+                    const rawList = JSON.parse(cleanJson);
+                    
+                    topicsData = rawList.map((item, i) => ({
+                        id: `${domainName}_topic_${i}`,
+                        text: item.text || "未知话题",
+                        sub: item.sub || "",
+                        type: 'topic'
+                    }));
+
+                } else {
+                    loadText.innerText = `模拟生成【${domainName}】数据...`;
+                    pBar.style.width = '100%';
+                    await new Promise(r => setTimeout(r, 800)); 
+                    
+                    for(let i=1; i<=DEFAULT_CONFIG.topicsPerDomain; i++) {
+                        topicsData.push({
+                            id: `${domainName}_topic_${i}`,
+                            text: `${domainName}话题${i}`,
+                            sub: "点击查看模拟解答",
+                            type: 'topic'
+                        });
+                    }
+                }
+
+                localStorage.setItem(cacheKey, JSON.stringify(topicsData));
+                
+                loadText.innerText = "构建完成，正在着陆...";
+                await new Promise(r => setTimeout(r, 500));
+                overlay.classList.remove('active');
+                renderTopicScene(topicsData);
+
+            } catch (error) {
+                console.error(error);
+                loadText.innerText = "生成失败！";
+                pBar.style.width = '0%';
+                errorMsg.style.display = 'block';
+                retryBtn.style.display = 'block';
+                
+                let reason = "未知错误";
+                if (error.message.includes("404")) reason = `找不到模型 "${STATE.modelName}"。请在设置中修改模型名称。`;
+                else if (error.message.includes("Failed to fetch")) reason = "网络请求失败。请检查网络或配置 Base URL。";
+                else if (error.message.includes("400")) reason = "API Key 无效或请求格式错误。";
+                else reason = error.message;
+
+                errorMsg.innerText = `错误详情: ${reason}`;
+            }
+        }
+
+        function closeLoading() {
+            document.getElementById('loading-overlay').classList.remove('active');
+        }
+
+        function renderTopicScene(topicsData) {
+            STATE.mode = 'TOPICS';
+            STATE.densityIdx = 2; // 默认紧
+            updateUIHeader();
+            updateDensityUI();
+            clearEarth();
+            STATE.currentData = topicsData;
+            buildEarth(topicsData);
+            new TWEEN.Tween(camera.position).to({ z: 1200 }, 1500).easing(TWEEN.Easing.Cubic.Out).start();
+        }
+
+        // --- Gemini API ---
+        async function callGeminiAPI(prompt) {
+            let baseUrl = STATE.baseUrl.replace(/\/$/, ''); 
+            const url = `${baseUrl}/v1beta/models/${STATE.modelName}:generateContent?key=${STATE.apiKey}`;
+            
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+            });
+
+            if (!response.ok) {
+                let errorBody = "";
+                try { errorBody = await response.text(); } catch(e){}
+                console.error("API Error Body:", errorBody);
+                throw new Error(`HTTP ${response.status} - ${response.statusText}`);
+            }
+            
+            const data = await response.json();
+            if (!data.candidates || !data.candidates[0] || !data.candidates[0].content) {
+                throw new Error("API 返回数据格式异常");
+            }
+            return data.candidates[0].content.parts[0].text;
+        }
+
+        // --- 3D 构建逻辑 ---
+        function clearEarth() {
+            for(let s of sprites) { scene.remove(s); s.material.dispose(); if(s.material.map) s.material.map.dispose(); }
+            sprites = [];
+            if(connectionLines) { scene.remove(connectionLines); connectionLines.geometry.dispose(); connectionLines.material.dispose(); connectionLines = null; }
+        }
+
+        function buildEarth(data) {
+            // 读取当前密度配置
+            const radiusScale = DENSITY_LEVELS[STATE.densityIdx].scale;
+            const radius = DEFAULT_CONFIG.radius * radiusScale;
+            
+            const count = data.length;
+            const goldenRatio = (1 + Math.sqrt(5)) / 2;
+            const positions = [];
+
+            for (let i = 0; i < count; i++) {
+                const item = data[i];
+                const theta = 2 * Math.PI * i / goldenRatio;
+                const phi = Math.acos(1 - 2 * (i + 0.5) / count);
+                const x = radius * Math.sin(phi) * Math.cos(theta);
+                const y = radius * Math.sin(phi) * Math.sin(theta);
+                const z = radius * Math.cos(phi);
+                const pos = new THREE.Vector3(x, y, z);
+                positions.push(pos);
+
+                const isRead = STATE.mode === 'TOPICS' && STATE.readTopics.has(item.id);
+                const sprite = createTextSprite(item.text, item.sub, item.id, isRead);
+                sprite.position.copy(pos);
+                sprite.userData = { data: item, isRead: isRead };
+                scene.add(sprite);
+                sprites.push(sprite);
+            }
+            createConnections(positions, radius);
+        }
+
+        function createConnections(positions, radius) {
+            const points = [];
+            const N = positions.length;
+            
+            // === 恢复高密度星座连线 ===
+            const area = 4 * Math.PI * radius * radius;
+            const avgDist = Math.sqrt(area / N);
+            const threshold = avgDist * 1.4; 
+            const thresholdSq = threshold * threshold;
+
+            for (let i = 0; i < N; i++) {
+                for (let j = i + 1; j < N; j++) {
+                    if(positions[i].distanceToSquared(positions[j]) < thresholdSq) {
+                        points.push(positions[i]);
+                        points.push(positions[j]);
+                    }
+                }
+            }
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const material = new THREE.LineBasicMaterial({ color: 0x66eeff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false });
+            connectionLines = new THREE.LineSegments(geometry, material);
+            scene.add(connectionLines);
+        }
+
+        function createTextSprite(mainText, subText, id, isRead) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 512; canvas.height = 256;
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            
+            const mainColor = isRead ? '#00ff88' : '#ffffff';
+            const subColor = isRead ? '#004422' : '#aaccff';
+            const glowColor = isRead ? 'rgba(0, 255, 100, 0.8)' : 'rgba(0, 150, 255, 0.8)';
+
+            ctx.shadowBlur = 15; ctx.shadowColor = glowColor;
+            ctx.font = 'bold 60px "Microsoft YaHei"'; 
+            ctx.fillStyle = mainColor;
+
+            // --- 智能换行逻辑 ---
+            const maxWidth = 420; // 最大文字宽度 (留边距)
+            const textMetrics = ctx.measureText(mainText);
+            let lines = [];
+
+            if (textMetrics.width > maxWidth) {
+                // 1. 尝试在括号处断开 (针对 "Universalis (Universalism)" 这种)
+                const bracketIdx = mainText.search(/[（(]/);
+                if (bracketIdx > 1) { 
+                    lines.push(mainText.substring(0, bracketIdx));
+                    lines.push(mainText.substring(bracketIdx));
+                } 
+                // 2. 尝试在中间空格处断开 (针对英文词组)
+                else if (mainText.includes(' ')) {
+                     // 找最接近中间的空格
+                     const mid = mainText.length / 2;
+                     let bestSpace = -1;
+                     let minDiff = 999;
+                     for(let i=0; i<mainText.length; i++) {
+                         if(mainText[i] === ' ') {
+                             const diff = Math.abs(i - mid);
+                             if(diff < minDiff) { minDiff = diff; bestSpace = i; }
+                         }
+                     }
+                     if(bestSpace > 0) {
+                         lines.push(mainText.substring(0, bestSpace));
+                         lines.push(mainText.substring(bestSpace + 1));
+                     } else {
+                         // 没找到合适的空格，硬切
+                         const mid = Math.ceil(mainText.length / 2);
+                         lines.push(mainText.substring(0, mid));
+                         lines.push(mainText.substring(mid));
+                     }
+                }
+                // 3. 纯长文本，强制中间切分
+                else {
+                    const mid = Math.ceil(mainText.length / 2);
+                    lines.push(mainText.substring(0, mid));
+                    lines.push(mainText.substring(mid));
+                }
+            } else {
+                lines.push(mainText);
+            }
+
+            // 绘制
+            if (lines.length > 1) {
+                // 双行模式
+                ctx.font = 'bold 55px "Microsoft YaHei"'; // 稍微调小一点点
+                ctx.fillText(lines[0], 256, 80);
+                ctx.fillText(lines[1], 256, 140);
+                
+                ctx.shadowBlur = 0;
+                ctx.font = '26px "Microsoft YaHei"'; // 副标题下移且缩小
+                ctx.fillStyle = subColor;
+                ctx.fillText(subText, 256, 200); // 下移到 200
+            } else {
+                // 单行模式
+                ctx.fillText(lines[0], 256, 100);
+                
+                ctx.shadowBlur = 0;
+                ctx.font = '30px "Microsoft YaHei"'; 
+                ctx.fillStyle = subColor;
+                ctx.fillText(subText, 256, 160);
+            }
+
+            const texture = new THREE.CanvasTexture(canvas);
+            const material = new THREE.SpriteMaterial({ map: texture, transparent: true });
+            const sprite = new THREE.Sprite(material);
+            sprite.scale.set(70, 35, 1);
+            return sprite;
+        }
+
+        // --- 交互 & 点击 ---
+        function setupInteractions(canvas) {
+            let startX, startY, startTime, isClick = true;
+            canvas.addEventListener('pointerdown', e => { isClick=true; startX=e.clientX; startY=e.clientY; startTime=Date.now(); });
+            canvas.addEventListener('pointermove', e => { if(Math.abs(e.clientX-startX)>5||Math.abs(e.clientY-startY)>5) isClick=false; });
+            canvas.addEventListener('pointerup', e => { if(isClick && Date.now()-startTime<500) handleClick(e); });
+        }
+
+        function handleClick(event) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((event.clientX-rect.left)/rect.width)*2-1; mouse.y=-((event.clientY-rect.top)/rect.height)*2+1;
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(sprites);
+
+            if (intersects.length > 0) {
+                const target = intersects[0].object;
+                const data = target.userData.data;
+                shootLightning(target.position);
+                if (STATE.mode === 'DOMAINS') { jumpToDomain(data.text); } 
+                else { openTopicAnswer(data); markAsRead(target); }
+            }
+        }
+
+        // --- 解答与打字机 ---
+        async function openTopicAnswer(topicData) {
+            const modal = document.getElementById('answer-modal');
+            const contentEl = document.getElementById('modal-content');
+            document.getElementById('modal-topic-title').innerText = topicData.text;
+            modal.classList.add('show'); document.getElementById('backdrop').classList.add('show');
+            contentEl.innerHTML = '<span class="cursor"></span>'; 
+
+            const cacheKey = `kp365_ans_${topicData.id}`;
+            let answerText = localStorage.getItem(cacheKey);
+
+            if (!answerText) {
+                if (STATE.apiKey) {
+                    contentEl.innerText = `AI 正在调用 ${STATE.modelName} 思考中...`;
+                    try {
+                        const prompt = `请用通俗易懂的口吻解释【${topicData.text}】，属于${STATE.currentDomain}领域。200字以内。`;
+                        answerText = await callGeminiAPI(prompt);
+                    } catch(e) {
+                        answerText = "连接失败: " + e.message;
+                    }
+                } else {
+                    answerText = `${topicData.text} (模拟回答，请设置 API Key)`;
+                }
+                if (STATE.apiKey && !answerText.includes("连接失败")) localStorage.setItem(cacheKey, answerText);
+            }
+            await typeWriter(answerText, contentEl);
+        }
+
+        function typeWriter(text, element) {
+            return new Promise(resolve => {
+                let i = 0; element.innerHTML = ''; 
+                const cursor = document.createElement('span'); cursor.className = 'cursor'; element.appendChild(cursor);
+                function type() {
+                    if (i < text.length) {
+                        cursor.before(text.charAt(i)); i++;
+                        element.scrollTop = element.scrollHeight; setTimeout(type, 10); 
+                    } else { resolve(); }
+                }
+                type();
+            });
+        }
+
+        // --- 辅助功能 ---
+        function closeAllModals() {
+            document.getElementById('answer-modal').classList.remove('show');
+            document.getElementById('settings-modal').classList.remove('show');
+            document.getElementById('backdrop').classList.remove('show');
+        }
+
+        function markAsRead(sprite) {
+            const id = sprite.userData.data.id;
+            if (!STATE.readTopics.has(id)) {
+                STATE.readTopics.add(id);
+                saveReadStatus();
+                const newItem = sprite.userData.data;
+                const newTexture = createTextSprite(newItem.text, "已掌握", id, true).material.map;
+                sprite.material.map.dispose(); sprite.material.map = newTexture;
+                sprite.userData.isRead = true;
+            }
+        }
+
+        function refreshTopics() {
+            if (confirm(`确定要刷新吗？\n将重新调用 AI 生成。`)) {
+                localStorage.removeItem(`kp365_cache_domain_${STATE.currentDomain}`);
+                jumpToDomain(STATE.currentDomain);
+            }
+        }
+
+        function goBack() {
+            generateDomains();
+            new TWEEN.Tween(camera.position).to({ z: 800 }, 1000).easing(TWEEN.Easing.Quadratic.Out).start();
+        }
+
+        function updateUIHeader() {
+            const isHome = STATE.mode === 'DOMAINS';
+            document.getElementById('back-btn').style.visibility = isHome ? 'hidden' : 'visible';
+            document.getElementById('refresh-btn').style.visibility = isHome ? 'hidden' : 'visible';
+            document.getElementById('main-title').innerText = isHome ? "知识星球 365 Pro" : STATE.currentDomain;
+            document.getElementById('sub-title').innerText = isHome ? "探索 365 个未知领域" : "100 个核心知识点";
+        }
+
+        // --- 设置与存储 ---
+        function openSettings() {
+            document.getElementById('api-key-input').value = STATE.apiKey;
+            document.getElementById('model-name-input').value = STATE.modelName;
+            document.getElementById('base-url-input').value = STATE.baseUrl;
+            document.getElementById('settings-modal').classList.add('show');
+            document.getElementById('backdrop').classList.add('show');
+        }
+
+        function saveSettings() {
+            STATE.apiKey = document.getElementById('api-key-input').value.trim();
+            STATE.modelName = document.getElementById('model-name-input').value.trim() || DEFAULT_CONFIG.modelName;
+            STATE.baseUrl = document.getElementById('base-url-input').value.trim() || DEFAULT_CONFIG.baseUrl;
+            
+            localStorage.setItem('kp365_api_key', STATE.apiKey);
+            localStorage.setItem('kp365_model_name', STATE.modelName);
+            localStorage.setItem('kp365_base_url', STATE.baseUrl);
+            
+            closeAllModals();
+            alert("配置已保存！");
+        }
+
+        function loadSettings() {
+            STATE.apiKey = localStorage.getItem('kp365_api_key') || "";
+            STATE.modelName = localStorage.getItem('kp365_model_name') || DEFAULT_CONFIG.modelName;
+            STATE.baseUrl = localStorage.getItem('kp365_base_url') || DEFAULT_CONFIG.baseUrl;
+            
+            const savedTopics = localStorage.getItem('kp365_read_topics');
+            if (savedTopics) STATE.readTopics = new Set(JSON.parse(savedTopics));
+        }
+        function saveReadStatus() { localStorage.setItem('kp365_read_topics', JSON.stringify(Array.from(STATE.readTopics))); }
+
+        // --- 视觉特效 ---
+        function createDimCore() {
+            const canvas = document.createElement('canvas'); canvas.width=128; canvas.height=128;
+            const ctx = canvas.getContext('2d');
+            const g = ctx.createRadialGradient(64, 64, 10, 64, 64, 60);
+            g.addColorStop(0, 'rgba(200, 220, 255, 0.8)'); g.addColorStop(0.5, 'rgba(50, 100, 180, 0.3)'); g.addColorStop(1, 'rgba(0,0,0,0)');            
+            ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+            const texture = new THREE.CanvasTexture(canvas);
+            const material = new THREE.SpriteMaterial({ map: texture, transparent: true, blending: THREE.AdditiveBlending });
+            coreMesh = new THREE.Sprite(material); coreMesh.scale.set(DEFAULT_CONFIG.coreSize, DEFAULT_CONFIG.coreSize, 1); scene.add(coreMesh);
+        }
+
+        function shootLightning(targetPos) {
+            const geometry = new THREE.SphereGeometry(2, 8, 8);
+            const material = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+            const p = new THREE.Mesh(geometry, material);
+            p.position.copy(targetPos); p.lookAt(0,0,0); p.scale.set(1,1,10); scene.add(p);
+            const animateP = () => {
+                p.position.lerp(new THREE.Vector3(0,0,0), 0.1);
+                if(p.position.length() < 20) { scene.remove(p); corePulseScale = 1.3; } else { requestAnimationFrame(animateP); }
+            };
+            animateP();
+        }
+
+        let starCtx, starCanvas, stars=[], meteor=null;
+        function initStarrySky() {
+            starCanvas = document.getElementById('star-canvas'); starCtx = starCanvas.getContext('2d');
+            onWindowResize();
+            for(let i=0; i<200; i++) stars.push({x:Math.random()*starCanvas.width, y:Math.random()*starCanvas.height, size:Math.random()*1.5, alpha:Math.random(), speed:Math.random()*0.02});
+            scheduleMeteor(); animateStars();
+        }
+        function scheduleMeteor(){ setTimeout(()=>{spawnMeteor(); scheduleMeteor();}, 500+Math.random()*1500); }
+        function spawnMeteor(){ meteor={x:Math.random()*starCanvas.width, y:Math.random()*starCanvas.height/2, len:100+Math.random()*50, sx:-4-Math.random()*4, sy:2+Math.random()*2, op:1}; }
+        function animateStars(){
+            starCtx.fillStyle='#000000'; starCtx.fillRect(0,0,starCanvas.width,starCanvas.height);
+            stars.forEach(s=>{ s.alpha+=s.speed; if(s.alpha>1||s.alpha<0.2) s.speed=-s.speed; starCtx.beginPath(); starCtx.arc(s.x,s.y,s.size,0,Math.PI*2); starCtx.fillStyle=`rgba(255,255,255,${Math.max(0,Math.min(1,s.alpha))})`; starCtx.fill(); });
+            if(meteor){
+                const g=starCtx.createLinearGradient(meteor.x,meteor.y,meteor.x-meteor.sx*10,meteor.y-meteor.sy*10);
+                g.addColorStop(0,`rgba(255,255,255,${meteor.op})`); g.addColorStop(1,'transparent');
+                starCtx.strokeStyle=g; starCtx.lineWidth=2; starCtx.beginPath();
+                starCtx.moveTo(meteor.x,meteor.y); starCtx.lineTo(meteor.x-meteor.sx*10,meteor.y-meteor.sy*10);
+                starCtx.stroke();
+                meteor.x+=meteor.sx; meteor.y+=meteor.sy; meteor.op-=0.02; if(meteor.op<=0) meteor=null;
+            }
+            requestAnimationFrame(animateStars);
+        }
+
+        function onWindowResize() {
+            if(camera && renderer) { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); }
+            if(starCanvas) { starCanvas.width = window.innerWidth; starCanvas.height = window.innerHeight; }
+        }
+
+        const TWEEN = {
+            _tweens: [], add: function(t){ this._tweens.push(t); },
+            update: function(time){ time=time||Date.now(); for(let i=0; i<this._tweens.length; i++){ if(!this._tweens[i].update(time)) { this._tweens.splice(i, 1); i--; } } },
+            Tween: function(obj){
+                this.obj = obj; this.startVals = {}; this.endVals = {}; this.duration=1000;
+                this.to = function(props, dur) { this.endVals=props; if(dur) this.duration=dur; return this; };
+                this.easing = function(fn) { this.ease=fn; return this; };
+                this.start = function() { this.startTime=Date.now(); for(let k in this.endVals) this.startVals[k]=this.obj[k]; TWEEN.add(this); return this; };
+                this.update = function(time) {
+                    let p = (time-this.startTime)/this.duration; if(p>1) p=1;
+                    let v = this.ease ? this.ease(p) : p;
+                    for(let k in this.endVals) this.obj[k] = this.startVals[k] + (this.endVals[k]-this.startVals[k])*v;
+                    return p<1;
+                };
+            },
+            Easing: { Cubic: { Out: k => --k * k * k + 1 }, Quadratic: { Out: k => k * (2 - k) } }
+        };
+
+        function animate() {
+            requestAnimationFrame(animate); controls.update(); TWEEN.update();
+            if(coreMesh) {
+                const time = Date.now()*0.002; const breath = Math.sin(time)*5;
+                const dist = camera.position.distanceTo(scene.position);
+                let opacity = 1.0; if(dist < 550) opacity = Math.max(0, (dist-400)/150);
+                coreMesh.scale.setScalar((DEFAULT_CONFIG.coreSize*corePulseScale)+breath);
+                coreMesh.material.opacity = opacity; coreMesh.visible = opacity>0;
+                corePulseScale = THREE.MathUtils.lerp(corePulseScale, 1.0, 0.1);
+            }
+            renderer.render(scene, camera);
+        }
+        init();
+    </script>
+</body>
+</html>
